@@ -1,4 +1,4 @@
-#include "population.h"
+#include "fields.h"
 
 #include <array>
 #include <cmath>
@@ -19,6 +19,28 @@ Vec3 to_vec3(const Components& values) {
 
 Components components(const Vec3& v) {
     return {v.x, v.y, v.z};
+}
+
+std::vector<Vec3> field_rows(const py::array_t<double>& values, const Grid1D& grid) {
+    if (values.ndim() != 2 || values.shape(1) != 3 ||
+        static_cast<std::size_t>(values.shape(0)) != grid.n_cells()) {
+        throw py::value_error("E and B must each have shape (n_cells, 3)");
+    }
+    const auto rows = values.unchecked<2>();
+    std::vector<Vec3> field;
+    field.reserve(grid.n_cells());
+    for (py::ssize_t i = 0; i < rows.shape(0); ++i) {
+        field.push_back({rows(i, 0), rows(i, 1), rows(i, 2)});
+    }
+    return field;
+}
+
+py::list component_rows(const std::vector<Vec3>& field) {
+    py::list values;
+    for (const auto& value : field) {
+        values.append(components(value));
+    }
+    return values;
 }
 
 Population make_population(const py::array_t<double>& x, const py::array_t<double>& v,
@@ -105,6 +127,52 @@ PYBIND11_MODULE(pic1d, module) {
             return values;
         });
 
-    module.def("push_population", &push_population, py::arg("population"), py::arg("fields"),
+    module.def("push_population",
+               py::overload_cast<const Population&, const Fields&, const Step&>(&push_population),
+               py::arg("population"), py::arg("fields"),
                py::arg("step"), "Return the population after one step in shared fields.");
+
+    py::class_<Grid1D>(module, "Grid1D")
+        .def(py::init<double, std::size_t>(), py::arg("length"), py::arg("n_cells"))
+        .def_property_readonly("length", &Grid1D::length)
+        .def_property_readonly("n_cells", &Grid1D::n_cells)
+        .def_property_readonly("dx", &Grid1D::dx);
+
+    py::class_<Moments>(module, "Moments")
+        .def_readonly("grid", &Moments::grid)
+        .def_readonly("n", &Moments::n)
+        .def_property_readonly("u", [](const Moments& moments) { return component_rows(moments.u); });
+
+    module.def("deposit_moments", &deposit_moments, py::arg("population"), py::arg("grid"),
+               "Deposit ion density and bulk velocity on a periodic grid using CIC.");
+
+    py::class_<YeeFields>(module, "YeeFields")
+        .def(py::init([](const Grid1D& grid, const py::array_t<double>& E,
+                         const py::array_t<double>& B) {
+            return YeeFields(grid, field_rows(E, grid), field_rows(B, grid));
+        }), py::arg("grid"), py::arg("E"), py::arg("B"))
+        .def_readonly("grid", &YeeFields::grid)
+        .def_property_readonly("E", [](const YeeFields& fields) { return component_rows(fields.E); })
+        .def_property_readonly("B", [](const YeeFields& fields) { return component_rows(fields.B); });
+
+    module.def("gather_fields", &gather_fields, py::arg("fields"), py::arg("x"),
+               "Interpolate the staggered fields to a periodic particle position.");
+    module.def("push_population",
+               py::overload_cast<const Population&, const YeeFields&, const Step&>(&push_population),
+               py::arg("population"), py::arg("fields"), py::arg("step"),
+               "Return the population after a Boris step in midpoint-sampled Yee fields.");
+
+    py::class_<OhmParams>(module, "OhmParams")
+        .def(py::init<>())
+        .def_readwrite("te", &OhmParams::te)
+        .def_readwrite("eta", &OhmParams::eta)
+        .def_readwrite("nu", &OhmParams::nu)
+        .def_readwrite("n_floor", &OhmParams::n_floor);
+
+    module.def("faraday", &faraday, py::arg("fields"), py::arg("dt"),
+               "Advance the magnetic field using the supplied electric field.");
+    module.def("current", [](const YeeFields& fields) { return component_rows(current(fields)); },
+               py::arg("fields"), "Return the nodal current from Ampere's law.");
+    module.def("ohms_law", &ohms_law, py::arg("fields"), py::arg("moments"), py::arg("params"),
+               "Diagnose the electric field from magnetic fields and ion moments.");
 }

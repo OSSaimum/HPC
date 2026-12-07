@@ -9,8 +9,16 @@ struct Vec3 {
         return {x + other.x, y + other.y, z + other.z};
     }
 
+    Vec3 operator-(const Vec3& other) const {
+        return {x - other.x, y - other.y, z - other.z};
+    }
+
     Vec3 operator*(double factor) const {
         return {x * factor, y * factor, z * factor};
+    }
+
+    Vec3 operator/(double divisor) const {
+        return {x / divisor, y / divisor, z / divisor};
     }
 
     double norm2() const {

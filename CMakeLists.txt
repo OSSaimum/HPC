@@ -10,6 +10,14 @@ execute_process(
 )
 find_package(pybind11 CONFIG REQUIRED HINTS "${pybind11_hint}")
 
-pybind11_add_module(pic1d bindings/pic1d.cpp src/boris.cpp src/population.cpp)
+pybind11_add_module(pic1d
+    bindings/pic1d.cpp
+    src/boris.cpp
+    src/population.cpp
+    src/grid.cpp
+    src/moments.cpp
+    src/fields.cpp
+    src/gather.cpp
+)
 target_include_directories(pic1d PRIVATE src)
 target_compile_features(pic1d PRIVATE cxx_std_17)
