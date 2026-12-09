@@ -1,5 +1,7 @@
 #include "hybrid.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -31,6 +33,12 @@ Prediction predict_ions(const HybridState& state, YeeFields fields, const Step& 
 }  // namespace
 
 HybridState init_state(const Population& ions, const YeeFields& fields, const StepParams& params) {
+    const double bx = fields.B.front().x;
+    if (!std::isfinite(bx) ||
+        std::any_of(fields.B.begin(), fields.B.end(), [bx](const Vec3& b) { return b.x != bx; })) {
+        throw std::invalid_argument("initial Bx must be finite and constant on the periodic 1D grid");
+    }
+
     auto moments = deposit_moments(ions, fields.grid);
     auto initial_fields = ohms_law(fields, moments, params.ohm);
     return {ions, std::move(initial_fields), std::move(moments)};
