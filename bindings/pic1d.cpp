@@ -1,4 +1,4 @@
-#include "fields.h"
+#include "hybrid.h"
 
 #include <array>
 #include <cmath>
@@ -175,4 +175,27 @@ PYBIND11_MODULE(pic1d, module) {
                py::arg("fields"), "Return the nodal current from Ampere's law.");
     module.def("ohms_law", &ohms_law, py::arg("fields"), py::arg("moments"), py::arg("params"),
                "Diagnose the electric field from magnetic fields and ion moments.");
+
+    py::class_<StepParams>(module, "StepParams")
+        .def(py::init<Step, OhmParams>(), py::arg("ion_step"), py::arg("ohm"))
+        .def_readonly("ion_step", &StepParams::ion_step)
+        .def_readonly("ohm", &StepParams::ohm);
+
+    py::class_<HybridState>(module, "HybridState")
+        .def_readonly("ions", &HybridState::ions)
+        .def_readonly("fields", &HybridState::fields)
+        .def_readonly("moments", &HybridState::moments);
+
+    py::class_<Prediction>(module, "Prediction")
+        .def_readonly("ions", &Prediction::ions)
+        .def_readonly("fields", &Prediction::fields)
+        .def_readonly("moments", &Prediction::moments);
+
+    module.def("init_state", &init_state, py::arg("ions"), py::arg("fields"), py::arg("params"),
+               "Deposit the ions and diagnose the initial electric field from Ohm's law.");
+    module.def("predictor1", &predictor1, py::arg("state"), py::arg("params"));
+    module.def("predictor2", &predictor2, py::arg("state"), py::arg("first"), py::arg("params"));
+    module.def("corrector", &corrector, py::arg("state"), py::arg("second"), py::arg("params"));
+    module.def("advance", &advance, py::arg("state"), py::arg("params"),
+               "Advance one coupled timestep using two predictions and a field correction.");
 }

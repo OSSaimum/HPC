@@ -18,6 +18,7 @@ pybind11_add_module(pic1d
     src/moments.cpp
     src/fields.cpp
     src/gather.cpp
+    src/hybrid.cpp
 )
 target_include_directories(pic1d PRIVATE src)
 target_compile_features(pic1d PRIVATE cxx_std_17)
